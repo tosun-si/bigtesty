@@ -142,6 +142,8 @@ tests/monitoring/then/expected_failures_feature_name.json
 - The other assertions (`row_count`, `functions`) still run.
 
 Review the diff of the expected files before committing them: `--update` makes the current result the expected one.
+Scope it to a scenario with `-k` (`bigtesty test -k <scenario> --update`): without it, the files of the scenarios
+failing on a bug in the SQL are rewritten too, and the bug becomes the expected result.
 
 ### Custom assertion functions
 
