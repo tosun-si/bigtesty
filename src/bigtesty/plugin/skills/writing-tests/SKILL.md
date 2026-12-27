@@ -120,6 +120,17 @@ It creates the missing files and rewrites the ones that don't match (inline `exp
 **Read the written rows before committing them**: `--update` makes the current result the expected one, so check
 them against the business rule, not against the SQL.
 
+Rules for `--update`:
+
+- **Scope it to the scenario**: `bigtesty test -k <scenario> --update`. Without `-k`, it also rewrites the files of
+  the scenarios that fail for another reason, e.g. a bug in the SQL.
+- **Creating the expected file of a new scenario** is the normal use.
+- **Rewriting an existing expected file** changes the expected result: only when the user asked for it or confirmed
+  that the change of behavior is intended. Never to make a failing test pass: first decide whether the SQL or the
+  expected rows are wrong (see the `troubleshooting` skill).
+- The same rules hold for editing by hand the inline `expected` rows or an expected file.
+- In your summary, list each expected file created or rewritten, and why.
+
 ## Check and run
 
 ```bash

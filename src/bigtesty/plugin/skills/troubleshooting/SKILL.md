@@ -39,7 +39,9 @@ rerun: bigtesty test -k "monitoring/failures.bigtesty.yaml::wrong_value_and_miss
 - A changed row shown as one missing and one unexpected row: set the `key_columns` of the result. `duplicated`
   rows (with `key_columns`): the SQL writes a key twice, e.g. a join or an `INSERT` run twice.
 - Floats: `float_tolerance`. Dates and numerics are compared typed: a format difference is not a failure.
-- After an intended change of the result, `bigtesty test --update` rewrites the `expected_file`s; review the diff.
+- After a change of the result that the user confirmed as intended, `bigtesty test -k <scenario> --update` rewrites
+  the `expected_file`s of that scenario; review the diff and list the rewritten files in your summary. Don't run it to
+  make a test pass, nor without `-k`: it would also rewrite the files of the scenarios failing on a SQL bug.
 
 ## Exit code 2: config, test file or authentication
 
