@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from google.api_core.exceptions import Forbidden
 from google.cloud import bigquery
 from google.cloud.bigquery import Client
 
@@ -122,8 +123,22 @@ def destroy_ephemeral_infra(client: Client, run_id: str, max_workers: int = 8) -
     return len(datasets)
 
 
-def destroy_expired_datasets(client: Client, older_than: timedelta, dry_run: bool, max_workers: int = 8) -> list[str]:
-    """Deletes the BigTesty datasets created before now - older_than, left by killed or kept runs."""
+@dataclass(frozen=True)
+class ExpiredDatasets:
+    """The expired BigTesty datasets: deleted (or to delete, in a dry run), and refused by IAM."""
+
+    deleted: list[str]
+    refused: list[str]
+
+
+def destroy_expired_datasets(
+    client: Client, older_than: timedelta, dry_run: bool, max_workers: int = 8
+) -> ExpiredDatasets:
+    """
+    Deletes the BigTesty datasets created before now - older_than, left by killed or kept runs.
+    A dataset the identity may not delete (created by another one, with a narrower role) is skipped and listed as
+    refused: one of them must not stop the cleanup of the others.
+    """
     limit = datetime.now(UTC) - older_than
 
     expired = [
@@ -135,10 +150,23 @@ def destroy_expired_datasets(client: Client, older_than: timedelta, dry_run: boo
         if dataset.created is not None and dataset.created < limit
     ]
 
-    if not dry_run:
-        _delete_datasets(client, [dataset.reference for dataset in expired], max_workers)
+    if dry_run:
+        return ExpiredDatasets(deleted=[dataset.dataset_id for dataset in expired], refused=[])
 
-    return [dataset.dataset_id for dataset in expired]
+    def delete(dataset: bigquery.Dataset) -> bool:
+        try:
+            client.delete_dataset(dataset.reference, delete_contents=True, not_found_ok=True)
+        except Forbidden:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        outcomes = list(executor.map(delete, expired))
+
+    return ExpiredDatasets(
+        deleted=[dataset.dataset_id for dataset, ok in zip(expired, outcomes, strict=True) if ok],
+        refused=[dataset.dataset_id for dataset, ok in zip(expired, outcomes, strict=True) if not ok],
+    )
 
 
 def _delete_datasets(client: Client, references: list[bigquery.DatasetReference], max_workers: int) -> None:

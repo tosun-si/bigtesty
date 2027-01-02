@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
+from google.api_core.exceptions import Forbidden
 from google.auth.exceptions import DefaultCredentialsError, RefreshError
 from google.cloud import bigquery
 
@@ -153,11 +154,21 @@ def gc_command(
     _configure_logging(verbose)
 
     with _handle_errors():
-        deleted = destroy_expired_datasets(bigquery.Client(project=project), timedelta(hours=older_than_hours), dry_run)
+        expired = destroy_expired_datasets(bigquery.Client(project=project), timedelta(hours=older_than_hours), dry_run)
 
-    for dataset_id in deleted:
+    for dataset_id in expired.deleted:
         typer.echo(dataset_id)
-    typer.echo(f"{len(deleted)} dataset(s) {'to delete' if dry_run else 'deleted'}")
+    for dataset_id in expired.refused:
+        typer.secho(f"{dataset_id}: permission denied, not deleted", fg=typer.colors.YELLOW, err=True)
+    typer.echo(f"{len(expired.deleted)} dataset(s) {'to delete' if dry_run else 'deleted'}")
+    if expired.refused:
+        typer.secho(
+            f"{len(expired.refused)} dataset(s) refused: created by another identity, or a role without"
+            " bigquery.datasets.delete",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+        raise typer.Exit(code=1)
 
 
 infra_app = typer.Typer(
@@ -298,6 +309,9 @@ def _handle_errors() -> Iterator[None]:
         raise typer.Exit(code=2) from e
     except (DefaultCredentialsError, RefreshError) as e:
         typer.secho(f"GCP authentication error: {e}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from e
+    except Forbidden as e:
+        typer.secho(f"GCP permission denied: {e.message}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from e
 
 
