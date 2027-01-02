@@ -153,3 +153,6 @@ delete them by run ID: the infra for the tests of [other languages](/bigtesty/ru
 
 Deletes the datasets labelled `bigtesty` created more than `--older-than-hours` ago (6 by default), left by killed
 runs or runs with `--cleanup never`. `--dry-run` lists them without deleting them.
+
+A dataset the identity may not delete, such as one created by another service account with `roles/bigquery.user`,
+is skipped and listed on stderr: the others are still deleted, and the command exits with 1.

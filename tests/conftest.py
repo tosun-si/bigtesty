@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
+from google.api_core.exceptions import Forbidden
 from google.cloud import bigquery
 from google.cloud.bigquery import SchemaField
 
@@ -43,6 +44,7 @@ class FakeBigQueryClient:
     queries: list[str] = field(default_factory=list)
     query_job_configs: list[bigquery.QueryJobConfig] = field(default_factory=list)
     events: list[str] = field(default_factory=list)
+    undeletable_datasets: set[str] = field(default_factory=set)
 
     def create_dataset(self, dataset: bigquery.Dataset) -> bigquery.Dataset:
         self.created_datasets.append(dataset)
@@ -61,6 +63,8 @@ class FakeBigQueryClient:
         return next(d for d in self.created_datasets if d.reference == reference)
 
     def delete_dataset(self, reference: bigquery.DatasetReference, delete_contents: bool, not_found_ok: bool) -> None:
+        if reference.dataset_id in self.undeletable_datasets:
+            raise Forbidden(f"Permission bigquery.datasets.delete denied on dataset {reference.dataset_id}")
         self.deleted_datasets.append(f"{reference.project}.{reference.dataset_id}")
         self.events.append(f"delete_dataset {reference.dataset_id}")
 

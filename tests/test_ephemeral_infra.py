@@ -80,7 +80,28 @@ def test_given_old_and_recent_datasets_when_destroy_expired_datasets_then_only_o
     recent_dataset._properties["creationTime"] = str(int(datetime.now(UTC).timestamp() * 1000))
 
     # WHEN
-    deleted = destroy_expired_datasets(fake_client, timedelta(hours=6), dry_run=False)
+    expired = destroy_expired_datasets(fake_client, timedelta(hours=6), dry_run=False)
 
     # THEN
-    assert (deleted, fake_client.deleted_datasets) == (["monitoring_abc_0"], ["test-project.monitoring_abc_0"])
+    assert (expired.deleted, expired.refused, fake_client.deleted_datasets) == (
+        ["monitoring_abc_0"],
+        [],
+        ["test-project.monitoring_abc_0"],
+    )
+
+
+def test_given_an_expired_dataset_of_another_identity_when_destroy_expired_datasets_then_others_are_deleted(
+    tmp_path, fake_client
+):
+    """IAM refuses to delete a dataset created by another identity: it is listed, and the others are deleted."""
+    # GIVEN
+    create_ephemeral_infra(fake_client, _plan(tmp_path), "abc")
+    for dataset in fake_client.created_datasets:
+        dataset._properties["creationTime"] = str(int((datetime.now(UTC) - timedelta(days=1)).timestamp() * 1000))
+    fake_client.undeletable_datasets.add("monitoring_abc_0")
+
+    # WHEN
+    expired = destroy_expired_datasets(fake_client, timedelta(hours=6), dry_run=False)
+
+    # THEN
+    assert (expired.deleted, expired.refused) == (["monitoring_abc_1"], ["monitoring_abc_0"])
